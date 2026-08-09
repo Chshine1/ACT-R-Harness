@@ -1,11 +1,10 @@
 rules:
-  - id: "rule-init"
+  - id: "init"
     description: "Start code search by querying declarative memory for known code locations."
     condition:
-      symbolic:
-        type: equals
-        slot: "intention.current_goal.slots.status"
-        value: "start"
+      type: equals
+      slot: "intention.current_goal.slots.status"
+      value: "start"
     action:
       commands:
         retrieveMemory:
@@ -27,17 +26,16 @@ rules:
               Construct a cue object. Choose keys from the available slot keys of declarative memory
               (if present in the buffer state) that best match the current goal query.
 
-  - id: "rule-memory-hit"
+  - id: "memory-hit"
     description: "A relevant memory was retrieved; use it to set attention tags and directly open the file if a path is known."
     condition:
-      symbolic:
-        type: and
-        conditions:
-          - type: equals
-            slot: "intention.current_goal.slots.status"
-            value: "memory_queried"
-          - type: exist
-            slot: "declarative_memory.retrieved_chunk"
+      type: and
+      conditions:
+        - type: equals
+          slot: "intention.current_goal.slots.status"
+          value: "memory_queried"
+        - type: exist
+          slot: "declarative_memory.retrieved_chunk"
     action:
       commands:
         setTags:
@@ -67,19 +65,18 @@ rules:
           command: "openFileIfPath"
           instruction: "ONLY apply this skip rule to the command `openFileIfPath`. If the source `file_path` is missing or None, you MUST NOT generate any operation for this command"
 
-  - id: "rule-memory-miss"
+  - id: "memory-miss"
     description: "No memory found; push a subgoal to explore the file system for the relevant code."
     condition:
-      symbolic:
-        type: and
-        conditions:
-          - type: equals
-            slot: "intention.current_goal.slots.status"
-            value: "memory_queried"
-          - type: not
-            condition:
-              type: exist
-              slot: "declarative_memory.retrieved_chunk"
+      type: and
+      conditions:
+        - type: equals
+          slot: "intention.current_goal.slots.status"
+          value: "memory_queried"
+        - type: not
+          condition:
+            type: exist
+            slot: "declarative_memory.retrieved_chunk"
     action:
       commands:
         pushSubgoal:
@@ -92,76 +89,65 @@ rules:
               query: "${intention.current_goal.slots.query}"
               status: "exploring"
 
-# Following ones are not reviewed yet
-#  - id: "rule-open-best-file"
-#    description: "Under the ExploreFileSystem subgoal, pick the most relevant file from the explorer entries and open it."
-#    condition:
-#      symbolic:
-#        type: and
-#        conditions:
-#          - type: equals
-#            slot: "intention.current_goal.slots.id"
-#            value: "ExploreFileSystem"
-#          - type: equals
-#            slot: "intention.current_goal.slots.status"
-#            value: "exploring"
-#          - type: exist
-#            slot: "file_explorer.entries"
-#      semantic: "The file explorer has presented a list of candidate files; choose the one semantically closest to the subgoal query."
-#    action:
-#      commands:
-#        openBest:
-#          target_module_id: "code_viewport"
-#          command: "open_file"
-#          params: {}   # file_path chosen by neuro
-#        addMemory:
-#          target_module_id: "declarative_memory"
-#          command: "add_chunk"
-#          params:
-#            id: "${generate_id}"
-#            slots: {}   # will be filled with query, file_path, etc.
-#        updateSubgoalStatus:
-#          target_module_id: "intention"
-#          command: "modify_slot"
-#          params:
-#            slot: "status"
-#            slot_value: "file_opened"
-#      semantics:
-#        "command:openBest":
-#          source: "file_explorer.entries"
-#          strategy: "max_cosine_similarity_with(intention.current_goal.slots.query)"
-#          hint: "Pick the entry whose name or path embedding is most similar to the query text."
-#        "command:addMemory":
-#          source: "intention.current_goal.slots.query"
-#          slots_to_store:
-#            - query: "${source}"
-#            - file_path: "${openBest.result.file_path}"
-#            - keywords: "${openBest.result.entry_name}"
-#
-#  - id: "rule-search-in-viewport"
+  - id: "open-best-file"
+    description: "Under the ExploreFileSystem subgoal, pick the most relevant file from the explorer entries and open it."
+    condition:
+      type: and
+      conditions:
+        - type: semantic
+          sources:
+            - "intention.current_goal"
+          semantic: "Intention module shows a current goal for exploring the file system."
+        - type: equals
+          slot: "intention.current_goal.slots.status"
+          value: "exploring"
+        - type: exist
+          slot: "file_explorer.entries"
+    action:
+      commands:
+        openBest:
+          target_module_id: "code_viewport"
+          command: "open_file"
+        addMemory:
+          target_module_id: "declarative_memory"
+          command: "add_chunk"
+        updateSubgoalStatus:
+          target_module_id: "intention"
+          command: "modify_slot"
+          params:
+            slot: "status"
+            slot_value: "file_opened"
+      semantics:
+        "command:openBest":
+          sources:
+            - "file_explorer.entries"
+            - "intention.current_goal"
+          params:
+            file_path: "The full path to the best (for example best relevant) file for the current goal."
+        "command:addMemory":
+          sources:
+            - "intention.current_goal.slots.query"
+          params: "A suitable memory chunk describing this choice of opening which file for what goal."
+
+# The following are bad, not reviewed
+#  - id: "search-in-viewport"
 #    description: "The target file is open; find the most relevant line in the current viewport, navigate to it, and record the finding."
 #    condition:
-#      symbolic:
-#        type: and
-#        conditions:
-#          - type: equals
-#            slot: "intention.current_goal.slots.status"
-#            value: "file_opened"
-#          - type: exist
-#            slot: "code_viewport.visible_lines"
-#      semantic: "The code viewport is showing file contents; the agent needs to locate the exact line that matches the original query."
+#      type: and
+#      conditions:
+#        - type: equals
+#          slot: "intention.current_goal.slots.status"
+#          value: "file_opened"
+#        - type: exist
+#          slot: "code_viewport.visible_lines"
 #    action:
 #      commands:
 #        goToBestLine:
 #          target_module_id: "code_viewport"
 #          command: "go_to_line"
-#          params: {}   # line number chosen by neuro
 #        saveSnippet:
 #          target_module_id: "declarative_memory"
 #          command: "add_chunk"
-#          params:
-#            id: "${generate_id}"
-#            slots: {}   # filled with query, file, line, snippet
 #        markDone:
 #          target_module_id: "intention"
 #          command: "modify_slot"
@@ -180,8 +166,8 @@ rules:
 #            - file_path: "${code_viewport.file_path}"
 #            - line_number: "${goToBestLine.result.line}"
 #            - code_snippet: "${goToBestLine.result.line_text}"
-#
-#  - id: "rule-task-done"
+
+#  - id: "task-done"
 #    description: "The current goal (or subgoal) has been completed; pop the goal or signal success."
 #    condition:
 #      symbolic:
@@ -194,7 +180,6 @@ rules:
 #        resolveGoal:
 #          target_module_id: "intention"
 #          command: "conditional_pop_or_exit"
-#          params: {}   # this command may need to be custom; we model it as a semantic action
 #      semantics:
 #        "neuro:resolveGoal":
 #          description: "If the current goal is a subgoal (ExploreFileSystem), pop it. If it is the root CodeSearch goal, signal task completion."

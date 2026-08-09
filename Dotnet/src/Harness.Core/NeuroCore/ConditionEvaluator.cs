@@ -20,37 +20,32 @@ public class ConditionEvaluator(
     {
         var view = new BuffersView(bufferStates);
         var satisfiedRuleIds = new List<string>();
-        var fuzzyCandidates = new List<ProceduralCondition>();
 
         foreach (var condition in conditions)
         {
-            var symbolicMatch = symbolicMatcher.Evaluate(
+            var symbolicMatchedPlan = symbolicMatcher.Evaluate(
                 ProtobufDataConverter.ToPlainObjectMap(condition.Condition),
                 view);
 
-            if (symbolicMatch)
+            var holes = symbolicMatchedPlan.Holes.ToArray();
+
+            if (holes.Length == 0 && symbolicMatchedPlan.Evaluator([]))
             {
                 satisfiedRuleIds.Add(condition.RuleId);
                 continue;
             }
 
-            if (condition.Semantics.Fields.Count > 0)
+            var fuzzyMatches = await fuzzyConditionEvaluator.EvaluateAsync(
+                holes.Select(dict => (dict["semantic"] as string) ?? ""),
+                view,
+                cancellationToken);
+
+            if (symbolicMatchedPlan.Evaluator(fuzzyMatches))
             {
-                fuzzyCandidates.Add(condition);
+                satisfiedRuleIds.Add(condition.RuleId);
             }
         }
 
-        if (fuzzyCandidates.Count == 0)
-        {
-            return satisfiedRuleIds;
-        }
-
-        var fuzzyMatches = await fuzzyConditionEvaluator.EvaluateAsync(
-            fuzzyCandidates,
-            view,
-            cancellationToken);
-
-        satisfiedRuleIds.AddRange(fuzzyMatches);
         return satisfiedRuleIds;
     }
 }

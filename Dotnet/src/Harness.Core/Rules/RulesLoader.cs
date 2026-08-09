@@ -35,14 +35,12 @@ public class RulesLoader(
         foreach (var rawRule in rawRules.OfType<Dictionary<string, object?>>())
         {
             var ruleId = RequireString(rawRule, "id");
-            var rawCondition = OptionalMap(rawRule, "condition");
             var rawAction = OptionalMap(rawRule, "action");
 
             var condition = new ProceduralCondition
             {
                 RuleId = ruleId,
-                Condition = ProtobufStructConverter.ToStruct(OptionalMap(rawCondition, "symbolic")),
-                Semantics = ProtobufStructConverter.ToStruct(OptionalMap(rawCondition, "semantic"))
+                Condition = ProtobufStructConverter.ToStruct(OptionalMap(rawRule, "condition"))
             };
 
             var action = new NeuroAction

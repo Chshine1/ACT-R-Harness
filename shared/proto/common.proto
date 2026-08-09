@@ -31,8 +31,7 @@ message ModuleSchema {
 // allowing neural or fuzzy matching when `semantics` is present.
 message ProceduralCondition {
   string rule_id = 1;
-  google.protobuf.Struct condition = 2;  // symbolic condition structure (e.g., {"type": "=", "slot": "color", "value": "red"})
-  google.protobuf.Struct semantics = 3;  // optional neural/semantic hints for matching (e.g., {"neuro:visual_similarity": "reddish"})
+  google.protobuf.Struct condition = 2;  // symbolic condition structure (e.g., {"type": "equals", "slot": "color", "value": "red"})
 }
 
 // NeuroAction is the unified action representation produced by procedural memory.
