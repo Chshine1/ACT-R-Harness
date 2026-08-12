@@ -1,10 +1,10 @@
 using Harness.Abstractions;
 using Harness.Abstractions.Modules;
 using Harness.Abstractions.Reward;
-using Harness.Codebase.Modules;
 using Harness.Core.Rules;
 using Harness.Core.Modules;
 using Harness.Core.NeuroCore;
+using Harness.Core.Utility;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,16 +35,13 @@ public static class DependencyInjectionExtensions
             services.AddSingleton<FuzzyConditionEvaluator>();
             services.AddSingleton<ConditionEvaluator>();
             services.AddSingleton<ActionResolver>();
+            services.AddSingleton<IProductionUtilityEvaluator, BayesianProductionUtilityEvaluator>();
 
             services.AddSingleton<DeclarativeMemoryModule>();
             services.AddSingleton<IntentionModule>();
-            services.AddSingleton<FileExplorerModule>();
-            services.AddSingleton<CodeViewportModule>();
 
             services.AddSingleton<IModule, DeclarativeMemoryModule>();
             services.AddSingleton<IModule, IntentionModule>();
-            services.AddSingleton<IModule, FileExplorerModule>();
-            services.AddSingleton<IModule, CodeViewportModule>();
 
             services.AddSingleton<IProceduralMemory, ProceduralMemory>();
             services.AddSingleton<INeuroCore, NeuroCore.NeuroCore>();

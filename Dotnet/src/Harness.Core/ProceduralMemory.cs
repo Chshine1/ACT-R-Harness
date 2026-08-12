@@ -2,6 +2,7 @@ using Harness.Abstractions;
 using Harness.Abstractions.Actr;
 using Harness.Core.Configuration;
 using Harness.Core.Rules;
+using Harness.Core.Utility;
 using Harness.Shared.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,22 +20,27 @@ public class ProceduralMemory : IProceduralMemory, IProvideLogger
     }
 
     private readonly Dictionary<string, RuleState> _rules;
+    private readonly INeuroCore _neuroCore;
+    private readonly IProductionUtilityEvaluator _utilityEvaluator;
+    private readonly IUtilitySelector _utilitySelector;
     private readonly ILogger<ProceduralMemory> _logger;
-    private readonly double _temperature;
     private readonly double _learningRate;
-    private readonly Random _random;
     private string? _lastRuleId;
 
     public ProceduralMemory(
         RulesLoader rulesLoader,
         IOptions<ProceduralMemoryOptions> options,
         IClock clock,
+        INeuroCore neuroCore,
+        IProductionUtilityEvaluator utilityEvaluator,
+        IUtilitySelector utilitySelector,
         ILogger<ProceduralMemory> logger)
     {
+        _neuroCore = neuroCore;
+        _utilityEvaluator = utilityEvaluator;
+        _utilitySelector = utilitySelector;
         _logger = logger;
-        _temperature = options.Value.Temperature;
         _learningRate = options.Value.LearningRate;
-        _random = new Random(options.Value.RandomSeed);
         _rules = rulesLoader.LoadRules().ToDictionary(
             pair => pair.Key,
             pair => new RuleState
@@ -67,56 +73,23 @@ public class ProceduralMemory : IProceduralMemory, IProvideLogger
             .ToList();
     }
 
-    [TraceSpan]
-    public NeuroAction SelectRule(IReadOnlyList<string> satisfiedRuleIds)
+    public async Task<IEnumerable<BufferOperation>> SelectRule(IReadOnlyList<string> satisfiedRuleIds,
+        int cognitiveRound)
     {
-        var applicableRules = _rules.Values
-            .Where(rule => satisfiedRuleIds.Contains(rule.Id, StringComparer.Ordinal))
-            .ToList();
+        var candidates = await Task.WhenAll(
+            _rules
+                .Where(kvp => satisfiedRuleIds.Contains(kvp.Key))
+                .Select(kvp => Task.Run(async () => new KeyValuePair<string, IEnumerable<BufferOperation>>(
+                    kvp.Value.Id,
+                    await _neuroCore.DecodeActionAsync(
+                        kvp.Value.Action,
+                        CancellationToken.None)), CancellationToken.None))
+        );
 
-        if (applicableRules.Count == 0)
-        {
-            throw new InvalidOperationException(
-                $"No applicable rule found for satisfied_rule_ids=[{string.Join(", ", satisfiedRuleIds)}].");
-        }
-
-        RuleState selectedRule;
-        if (_temperature <= 0)
-        {
-            selectedRule = applicableRules
-                .OrderByDescending(rule => rule.Utility)
-                .ThenBy(rule => rule.Id, StringComparer.Ordinal)
-                .First();
-        }
-        else
-        {
-            var maxUtility = applicableRules.Max(rule => rule.Utility);
-            var weightedRules = applicableRules
-                .Select(rule => new
-                {
-                    Rule = rule,
-                    Weight = Math.Exp((rule.Utility - maxUtility) / _temperature)
-                })
-                .ToList();
-
-            var weightSum = weightedRules.Sum(item => item.Weight);
-            var sample = _random.NextDouble() * weightSum;
-            var cumulative = 0.0;
-            selectedRule = weightedRules[^1].Rule;
-
-            foreach (var weightedRule in weightedRules)
-            {
-                cumulative += weightedRule.Weight;
-                if (sample <= cumulative)
-                {
-                    selectedRule = weightedRule.Rule;
-                    break;
-                }
-            }
-        }
-
-        _lastRuleId = selectedRule.Id;
-        return selectedRule.Action.Clone();
+        var utilities = _utilityEvaluator.Evaluate(candidates.ToDictionary(), cognitiveRound);
+        var selected = _utilitySelector.SelectByUtility(utilities);
+        _lastRuleId = selected.RuleId;
+        return candidates.Where(kvp => kvp.Key == selected.RuleId).Select(kvp => kvp.Value).First();
     }
 
     [TraceSpan]

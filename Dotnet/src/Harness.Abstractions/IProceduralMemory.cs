@@ -5,5 +5,5 @@ namespace Harness.Abstractions;
 public interface IProceduralMemory
 {
     IReadOnlyList<ProceduralCondition> GetAllConditions();
-    NeuroAction SelectRule(IReadOnlyList<string> satisfiedRuleIds);
+    Task<IEnumerable<BufferOperation>> SelectRule(IReadOnlyList<string> satisfiedRuleIds, int cognitiveRound);
 }

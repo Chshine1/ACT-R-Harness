@@ -1,186 +1,176 @@
 rules:
-  - id: "init"
-    description: "Start code search by querying declarative memory for known code locations."
-    condition:
-      type: equals
-      slot: "intention.current_goal.slots.status"
-      value: "start"
+  - id: "free-exploration"
     action:
       commands:
-        retrieveMemory:
-          target_module_id: "declarative_memory"
-          command: "retrieve_chunk"
-        updateStatus:
+        "clarifyGoal":
           target_module_id: "intention"
-          command: "modify_slot"
-          params:
-            slot: "status"
-            slot_value: "memory_queried"
+          command: "modify_goal"
       semantics:
-        "command:retrieveMemory":
+        "neuro:gatherInformation":
           sources:
-            - "intention.current_goal.slots.query"
-            - "declarative_memory.available_slot_keys"
-          params:
-            cue: >
-              Construct a cue object. Choose keys from the available slot keys of declarative memory
-              (if present in the buffer state) that best match the current goal query.
+            - "*"
+          instruction: >
+            Find the modules' whose buffers are likely stale or incomplete for the current goal.
+            Generate actions on the modules to try requesting more information for proceeding the goal.
+        "command:clarifyGoal":
+          sources:
+            - "intention.current_goal"
+          params: >
+            Modify current goal, so that preserves the original objective and adds a concise record
+            of what new information was just requested, why this particular probe was chosen, etc. So that
+            the updated goal provides explanation for the requested information when they are actually presented.
+            The request is: {this.neuro:gatherInformation}
 
-  - id: "memory-hit"
-    description: "A relevant memory was retrieved; use it to set attention tags and directly open the file if a path is known."
+  - id: "decompose-goal"
     condition:
-      type: and
-      conditions:
-        - type: equals
-          slot: "intention.current_goal.slots.status"
-          value: "memory_queried"
-        - type: exist
-          slot: "declarative_memory.retrieved_chunk"
+      type: "semantic"
+      sources:
+        - "intention.current_goal"
+      semantic: >
+        The current goal is either too large to be acted upon directly,
+        or it contains a clear sub-component. Focusing on a subtask will reduce uncertainty
+        more effectively than continuing with the broad goal.
     action:
       commands:
-        setTags:
-          target_module_id: "file_explorer"
-          command: "set_attention_tags"
-        openFileIfPath:
-          target_module_id: "code_viewport"
-          command: "open_file"
-        updateStatus:
+        "modifyParentGoal":
           target_module_id: "intention"
-          command: "modify_slot"
-          params:
-            slot: "status"
-            slot_value: "file_opened"
-      semantics:
-        "command:setTags":
-          sources:
-            - "declarative_memory.retrieved_chunk.slots.keywords"
-          params:
-            tags: "Split and normalize the retrieved keywords into lowercase tags. If the source `keywords` is missing, set an empty list"
-        "command:openFileIfPath":
-          sources:
-            - "declarative_memory.retrieved_chunk.slots.file_path"
-          params:
-            file_path: "Use the retrieved file path when one is available."
-        "meta:skip_if_missing":
-          command: "openFileIfPath"
-          instruction: "ONLY apply this skip rule to the command `openFileIfPath`. If the source `file_path` is missing or None, you MUST NOT generate any operation for this command"
-
-  - id: "memory-miss"
-    description: "No memory found; push a subgoal to explore the file system for the relevant code."
-    condition:
-      type: and
-      conditions:
-        - type: equals
-          slot: "intention.current_goal.slots.status"
-          value: "memory_queried"
-        - type: not
-          condition:
-            type: exist
-            slot: "declarative_memory.retrieved_chunk"
-    action:
-      commands:
-        pushSubgoal:
+          command: "modify_goal"
+        "pushSubgoal":
           target_module_id: "intention"
           command: "push_subgoal"
-          params:
-            id: "ExploreFileSystem"
-            slots:
-              parent_goal_id: "${intention.current_goal.slots.id}"
-              query: "${intention.current_goal.slots.query}"
-              status: "exploring"
-
-  - id: "open-best-file"
-    description: "Under the ExploreFileSystem subgoal, pick the most relevant file from the explorer entries and open it."
-    condition:
-      type: and
-      conditions:
-        - type: semantic
+      semantics:
+        "meta:subgoalContent":
           sources:
             - "intention.current_goal"
-          semantic: "Intention module shows a current goal for exploring the file system."
-        - type: equals
-          slot: "intention.current_goal.slots.status"
-          value: "exploring"
-        - type: exist
-          slot: "file_explorer.entries"
+          instruction: "Extract a subtask of the current goal which has a clear boundary to work upon independently."
+        "command:modifyParentGoal":
+          sources:
+            - "intention.current_goal"
+          instruction: >
+            Modify the current goal to exclude the extracted subgoal, then
+            add information so that it can resume, given the completion result of the subgoal.
+            The subgoal is: {this.meta:subgoalContent}
+        "command:pushSubgoal":
+          params: "A subgoal based on the content: {this.meta:subgoalContent}"
+
+  - id: "consolidate-memory"
+    condition:
+      type: "semantic"
+      sources:
+        - "*"
+      semantic: "The current goal is completed with enough information."
     action:
       commands:
-        openBest:
-          target_module_id: "code_viewport"
-          command: "open_file"
-        addMemory:
+        "storeOutcome":
           target_module_id: "declarative_memory"
-          command: "add_chunk"
-        updateSubgoalStatus:
+          command: "create_chunk"
+        "popGoal":
           target_module_id: "intention"
-          command: "modify_slot"
-          params:
-            slot: "status"
-            slot_value: "file_opened"
+          command: "pop_goal"
+        "fillSubgoalResult":
+          target_module_id: "intention"
+          command: "modify_goal"
       semantics:
-        "command:openBest":
+        "command:storeOutcome":
           sources:
-            - "file_explorer.entries"
+            - "*"
+          params: "A chunk that summarizes learned information for current goal."
+        "command:fillSubgoalResult":
+          sources:
             - "intention.current_goal"
-          params:
-            file_path: "The full path to the best (for example best relevant) file for the current goal."
-        "command:addMemory":
+          params: >
+            When current goal is not null, it should explain how to merge the subtask's result.
+            Then update current goal with the result: {this.command:storeOutcome}
+
+  - id: "interpret-information"
+    condition:
+      type: "semantic"
+      sources:
+        - "*"
+      semantic: >
+        The current goal expects certain information, and relevant buffers contain information in unprocessed form.
+        Reasoning or judgment is possible and would reduce uncertainty.
+    action:
+      commands:
+        "drawConclusion":
+          target_module_id: "intention"
+          command: "modify_goal"
+      semantics:
+        "meta:inference":
           sources:
-            - "intention.current_goal.slots.query"
-          params: "A suitable memory chunk describing this choice of opening which file for what goal."
+            - "*"
+          instruction: >
+            Perform inference based on current goal to conclude desired information.
+            Output a concise conclusion that becomes part of the updated goal.
+        "command:drawConclusion":
+          sources:
+            - "intention.current_goal"
+          params: >
+            Modify the goal to incorporate the inference result, while preserving the original information.
+            The inference result is: {this.meta:inference}
+  
+  # DOMAIN-SPECIFIC
+  - id: "mandatory-flip-check"
+    condition:
+      type: "semantic"
+      sources:
+        - "intention.current_goal"
+        - "declarative_memory.retrieval"
+      semantic: >
+        The goal and the memory together aim to observe the other faces (for example, to determine violation)
+        of a set of specific cards, meaning that only one of their two faces are known,
+        the other face has not been observed.
+    action:
+      commands:
+        "enforceFlip":
+          target_module_id: "visual"
+          command: "flip_cards"
+      semantics:
+        "command:enforceFlip":
+          sources:
+            - "intention.current_goal"
+            - "declarative_memory.retrieval"
+          params:
+            coordinates: >
+              The coordinates for the set of cards,
+              whose opposite faces are those which goal and the memory together aim to observe.
 
-# The following are bad, not reviewed
-#  - id: "search-in-viewport"
-#    description: "The target file is open; find the most relevant line in the current viewport, navigate to it, and record the finding."
-#    condition:
-#      type: and
-#      conditions:
-#        - type: equals
-#          slot: "intention.current_goal.slots.status"
-#          value: "file_opened"
-#        - type: exist
-#          slot: "code_viewport.visible_lines"
-#    action:
-#      commands:
-#        goToBestLine:
-#          target_module_id: "code_viewport"
-#          command: "go_to_line"
-#        saveSnippet:
-#          target_module_id: "declarative_memory"
-#          command: "add_chunk"
-#        markDone:
-#          target_module_id: "intention"
-#          command: "modify_slot"
-#          params:
-#            slot: "status"
-#            slot_value: "done"
-#      semantics:
-#        "command:goToBestLine":
-#          source: "code_viewport.visible_lines"
-#          strategy: "max_similarity_with(intention.current_goal.slots.query)"
-#          hint: "For each visible line, compute embedding similarity with the query; select the line number with the highest score."
-#        "command:saveSnippet":
-#          source: "code_viewport"
-#          slots_to_store:
-#            - query: "${intention.current_goal.slots.query}"
-#            - file_path: "${code_viewport.file_path}"
-#            - line_number: "${goToBestLine.result.line}"
-#            - code_snippet: "${goToBestLine.result.line_text}"
+  - id: "rule-grounded-judgment"
+    condition:
+      type: "semantic"
+      sources:
+        - "*"
+      semantic: >
+        The goal aims to conclude whether a card violates the rule, and the card's front/back texts can be found explicitly.
+    action:
+      commands:
+        "verifyAgainstRule":
+          target_module_id: "intention"
+          command: "modify_goal"
+      semantics:
+        "command:verifyAgainstRule":
+          sources:
+            - "*"
+          params: >
+            Check that the inferred violation status logically follows from the rule. Produce a structured conclusion.
+            Then update the goal with an explicit verdict grounded in the rule.
 
-#  - id: "task-done"
-#    description: "The current goal (or subgoal) has been completed; pop the goal or signal success."
-#    condition:
-#      symbolic:
-#        type: equals
-#        slot: "intention.current_goal.slots.status"
-#        value: "done"
-#      semantic: "The active goal has reached a terminal state and should be removed, potentially resuming the parent goal."
-#    action:
-#      commands:
-#        resolveGoal:
-#          target_module_id: "intention"
-#          command: "conditional_pop_or_exit"
-#      semantics:
-#        "neuro:resolveGoal":
-#          description: "If the current goal is a subgoal (ExploreFileSystem), pop it. If it is the root CodeSearch goal, signal task completion."
-#          strategy: "check_intention_stack_depth_and_id"
+  - id: "coverage-assurance"
+    condition:
+      type: "semantic"
+      sources:
+        - "*"
+      semantic: >
+        There exist cards or grid regions that have never been inspected/analyzed.
+        And it's unable to infer from the background knowledge that all violations are found.
+    action:
+      commands:
+        "prioritizeUnseen":
+          target_module_id: "intention"
+          command: "modify_goal"
+      semantics:
+        "command:prioritizeUnseen":
+          sources:
+            - "*"
+          params: >
+            Modify the goal to include a preference for moving attention to unexplored cards or locations/areas.

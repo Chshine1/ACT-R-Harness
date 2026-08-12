@@ -13,13 +13,12 @@ public class HarnessCore(
     : IProvideLogger
 {
     private readonly IReadOnlyCollection<IModule> _modules = modules.ToHashSet();
+    private int _round;
 
     public ILogger Logger => logger;
 
     public async Task<StepResult> StepAsync(CancellationToken cancellationToken = default)
     {
-        var bufferStatesBefore = _modules.Select(module => module.GetBufferState()).ToList();
-
         try
         {
             var conditions = proceduralMemory.GetAllConditions();
@@ -29,27 +28,14 @@ public class HarnessCore(
                 return new StepResult(IsTerminal: true, StopReason: "no_rule_loaded");
             }
 
-            var schemas = _modules.Select(module => module.GetOperationSchema()).ToList();
-
-            var satisfiedRuleIds = (await neuroCore.EvaluateConditionsAsync(
-                conditions,
-                bufferStatesBefore,
-                cancellationToken)).ToArray();
+            var satisfiedRuleIds = (await neuroCore.EvaluateConditionsAsync(conditions, cancellationToken)).ToArray();
 
             if (satisfiedRuleIds.Length == 0)
             {
                 return new StepResult(IsTerminal: true, StopReason: "no_applicable_rule");
             }
 
-            var action = proceduralMemory.SelectRule(satisfiedRuleIds);
-
-            var operations = await neuroCore.DecodeActionAsync(
-                action,
-                bufferStatesBefore,
-                schemas,
-                cancellationToken);
-
-            foreach (var operation in operations)
+            foreach (var operation in await proceduralMemory.SelectRule(satisfiedRuleIds, _round))
             {
                 if (_modules.FirstOrDefault(m => m.ModuleId == operation.TargetModuleId) is not { } module)
                 {
@@ -60,6 +46,7 @@ public class HarnessCore(
                 module.OperateBuffer(operation);
             }
 
+            _round++;
             return new StepResult(IsTerminal: false, StopReason: "rule_executed");
         }
         catch (Exception)

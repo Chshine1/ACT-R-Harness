@@ -1,4 +1,3 @@
-using Harness.Codebase.Configuration;
 using Harness.Core.Configuration;
 using Harness.Core.Extensions;
 using Harness.Host.Options;
@@ -23,7 +22,6 @@ public class Program
             .ConfigureServices((context, services) =>
             {
                 services.Configure<HarnessOptions>(context.Configuration.GetSection(HarnessOptions.Section));
-                services.Configure<FileExplorerOptions>(context.Configuration.GetSection(FileExplorerOptions.Section));
                 services.Configure<ProceduralMemoryOptions>(
                     context.Configuration.GetSection(ProceduralMemoryOptions.Section));
                 services.Configure<DeclarativeMemoryOptions>(

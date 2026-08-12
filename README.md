@@ -1,6 +1,7 @@
 # ACT-R Harness: A Neuro-Symbolic Agent Middleware
 
-> Current implementation status and the near-term demo plan are tracked in [docs/project-overview-and-roadmap.md](docs/project-overview-and-roadmap.md).
+> Current implementation status and the near-term demo plan are tracked
+> in [docs/project-overview-and-roadmap.md](docs/project-overview-and-roadmap.md).
 
 ## Runnable Demo
 
@@ -245,3 +246,73 @@ interface, or the .NET orchestration layer.
 ---
 
 *Project maintained by Chshine1 (chshine@qq.com).*
+
+For example: The intention module should work as:
+
+```json
+{
+  "currentGoal": {
+    "description": "Explore the project's structure",
+    "status": "active",
+    "demandInformation": {
+      "structureHints": "Find files which record structure or hints to the structure for the project, collect their information for the project's structure"
+    },
+    "context": {
+      "projectRoot": "~/projects/lab"
+    },
+    "acquiredFacts": [],
+    "provideToParent": ""
+  }
+}
+```
+transforms to
+```json lines
+{
+  "currentGoal": {
+    "description": "Find files which record structure or hints to the structure for the project, collect their information for the project's structure",
+    "status": "active",
+    "demandInformation": {
+      "fileLocations": "Find the locations for these files."
+    },
+    "context": {
+      "projectRoot": "~/projects/lab"
+    }, // auto passed
+    "acquiredFacts": [],
+    "provideToParent": ""
+  }
+}
+```
+then
+```json lines
+{
+  "currentGoal": {
+    "description": "Find the locations for files which record structure or hints to the structure for the project",
+    "status": "active",
+    "context": {
+      "projectRoot": "~/projects/lab"
+    },
+    "acquiredFacts": [],
+    "provideToParent": ""
+  }
+}
+```
+then
+```json lines
+{
+  "currentGoal": {
+    "description": "Find the locations for files which record structure or hints to the structure for the project",
+    "status": "active",
+    "context": {
+      "projectRoot": "~/projects/lab"
+    },
+    "acquiredFacts": [
+      {
+        "fact": "root README.md contains possible ",
+        "source": "",
+        "confidence": 0.9
+      }
+    ],
+    "provideToParent": ""
+  }
+}
+```

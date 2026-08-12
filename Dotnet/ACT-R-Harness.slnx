@@ -2,6 +2,7 @@
     <Folder Name="/docs/">
         <File Path="../docs/action-representation.md" />
         <File Path="../docs/project-overview-and-roadmap.md" />
+        <File Path="../docs/utility-model.md" />
     </Folder>
     <Folder Name="/ProjectItems/">
         <File Path="../ruleset.yml" />
@@ -17,7 +18,6 @@
     </Folder>
     <Folder Name="/src/">
         <Project Path="src/Harness.Abstractions/Harness.Abstractions.csproj" />
-        <Project Path="src/Harness.Codebase/Harness.Codebase.csproj" />
         <Project Path="src/Harness.Core/Harness.Core.csproj" />
         <Project Path="src/Harness.Host/Harness.Host.csproj" />
         <Project Path="src/Harness.Shared/Harness.Shared.csproj" />
