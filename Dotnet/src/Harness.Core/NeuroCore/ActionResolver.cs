@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Harness.Abstractions.Actr;
+using Harness.Shared;
 using Harness.Shared.Observability;
+using Harness.Shared.Utils;
 using Microsoft.Extensions.Logging;
 
 namespace Harness.Core.NeuroCore;
@@ -44,7 +46,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
                 continue;
             }
 
-            var semantics = ProtobufDataConverter.ToPlainObjectMap(semanticsEntry.Value);
+            var semantics = ProtobufUtils.ToPlainObjectMap(semanticsEntry.Value);
             switch (parts[0])
             {
                 case "meta":
@@ -65,7 +67,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
         foreach (var (alias, baseOperation) in actionIntent.Commands)
         {
             var baseParams = ResolvePlaceholderParams(
-                ProtobufDataConverter.ToPlainObjectMap(baseOperation.Params),
+                ProtobufUtils.ToPlainObjectMap(baseOperation.Params),
                 view);
             var semantic = commandSemantics.GetValueOrDefault(alias);
 
@@ -109,7 +111,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
                 {
                     TargetModuleId = baseOperation.TargetModuleId,
                     Command = baseOperation.Command,
-                    Params = ProtobufStructConverter.ToStruct(baseParams)
+                    Params = ProtobufUtils.ToStruct(baseParams)
                 });
             }
         }
@@ -188,14 +190,14 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
             ["buffers"] = currentStates.Select(state => new Dictionary<string, object?>
             {
                 ["module_id"] = state.ModuleId,
-                ["data"] = ProtobufDataConverter.ToPlainObjectMap(state.Data)
+                ["data"] = ProtobufUtils.ToPlainObjectMap(state.Data)
             }).ToList(),
             ["module_schemas"] = keyedSchemas,
             ["partial_commands"] = determinedOperations.Select(operation => new Dictionary<string, object?>
             {
                 ["target_module_id"] = operation.TargetModuleId,
                 ["command"] = operation.Command,
-                ["existing_params"] = ProtobufDataConverter.ToPlainObjectMap(operation.Params)
+                ["existing_params"] = ProtobufUtils.ToPlainObjectMap(operation.Params)
             }).ToList(),
             ["neural_intents"] = neuroIntents
         };
@@ -292,7 +294,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
         foreach (var item in array)
         {
             if (item is null ||
-                ProtobufStructConverter.JsonNodeToPlainObject(item) is not Dictionary<string, object?> operationMap)
+                ProtobufUtils.JsonNodeToPlainObject(item) is not Dictionary<string, object?> operationMap)
             {
                 continue;
             }
@@ -314,7 +316,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
             {
                 TargetModuleId = targetModuleId,
                 Command = command,
-                Params = ProtobufStructConverter.ToStruct(plainParams)
+                Params = ProtobufUtils.ToStruct(plainParams)
             });
         }
 
@@ -327,7 +329,7 @@ public class ActionResolver(LlmClient llmClient, ILogger<ActionResolver> logger)
         {
             ["target_module_id"] = operation.TargetModuleId,
             ["command"] = operation.Command,
-            ["params"] = ProtobufDataConverter.ToPlainObjectMap(operation.Params)
+            ["params"] = ProtobufUtils.ToPlainObjectMap(operation.Params)
         };
     }
 }

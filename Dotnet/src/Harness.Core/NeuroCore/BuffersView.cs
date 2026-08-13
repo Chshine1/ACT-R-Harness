@@ -1,4 +1,5 @@
 using Harness.Abstractions.Actr;
+using Harness.Shared.Utils;
 
 namespace Harness.Core.NeuroCore;
 
@@ -9,7 +10,7 @@ public class BuffersView
     public BuffersView(IEnumerable<BufferState> bufferStates)
     {
         _data = bufferStates.ToDictionary(
-            bufferState => bufferState.ModuleId, object? (bufferState) => ProtobufDataConverter.ToPlainObjectMap(bufferState.Data),
+            bufferState => bufferState.ModuleId, object? (bufferState) => ProtobufUtils.ToPlainObjectMap(bufferState.Data),
             StringComparer.Ordinal);
     }
 

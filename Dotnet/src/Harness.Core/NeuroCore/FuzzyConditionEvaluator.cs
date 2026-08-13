@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Harness.Shared;
 using Harness.Shared.Observability;
 using Microsoft.Extensions.Logging;
 

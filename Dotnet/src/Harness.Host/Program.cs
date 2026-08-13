@@ -1,6 +1,6 @@
-using Harness.Core.Configuration;
 using Harness.Core.Extensions;
 using Harness.Host.Options;
+using Harness.Shared.Configuration;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,6 +28,7 @@ public class Program
                     context.Configuration.GetSection(DeclarativeMemoryOptions.Section));
                 services.Configure<IntentionOptions>(context.Configuration.GetSection(IntentionOptions.Section));
                 services.Configure<LlmClientOptions>(context.Configuration.GetSection(LlmClientOptions.Section));
+                services.Configure<UtilityModelOptions>(context.Configuration.GetSection(UtilityModelOptions.Section));
 
                 services.AddHarnessCore();
                 services.AddHostedService<HarnessRunner>();

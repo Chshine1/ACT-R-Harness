@@ -2,7 +2,7 @@ using Harness.Abstractions;
 
 namespace Harness.Core;
 
-public class DeterministicEmbeddingService : IEmbeddingService
+public class EmbeddingService : IEmbeddingService
 {
     private const int VectorSize = 32;
 

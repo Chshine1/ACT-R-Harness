@@ -1,5 +1,6 @@
 using Harness.Abstractions.Actr;
 using Harness.Shared.Observability;
+using Harness.Shared.Utils;
 using Microsoft.Extensions.Logging;
 
 namespace Harness.Core.NeuroCore;
@@ -24,7 +25,7 @@ public class ConditionEvaluator(
         foreach (var condition in conditions)
         {
             var symbolicMatchedPlan = symbolicMatcher.Evaluate(
-                ProtobufDataConverter.ToPlainObjectMap(condition.Condition),
+                ProtobufUtils.ToPlainObjectMap(condition.Condition),
                 view);
 
             var holes = symbolicMatchedPlan.Holes.ToArray();

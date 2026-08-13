@@ -6,11 +6,10 @@ public sealed record ProductionUtilityResult(string RuleId, double TotalUtility)
 
 public interface IProductionUtilityEvaluator
 {
-    IReadOnlyList<ProductionUtilityResult> Evaluate(IDictionary<string, IEnumerable<BufferOperation>> candidates,
-        int cognitiveRound);
+    IReadOnlyList<double> Evaluate(IDictionary<string, IEnumerable<BufferOperation>> ruleOperations);
 }
 
 public interface IUtilitySelector
 {
-    ProductionUtilityResult SelectByUtility(IReadOnlyList<ProductionUtilityResult> utilities);
+    string SelectRuleByUtility(IDictionary<string, double> utilities);
 }

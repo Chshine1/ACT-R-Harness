@@ -1,22 +1,14 @@
 using Harness.Abstractions;
 using Harness.Abstractions.Modules;
-using Harness.Abstractions.Reward;
 using Harness.Core.Rules;
 using Harness.Core.Modules;
 using Harness.Core.NeuroCore;
 using Harness.Core.Utility;
+using Harness.Shared;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Harness.Core.Extensions;
-
-public class MockRewardService : IRewardService
-{
-    public Task<float> ComputeRewardAsync(CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(0f);
-    }
-}
 
 [UsedImplicitly(ImplicitUseKindFlags.Access, ImplicitUseTargetFlags.Members)]
 public static class DependencyInjectionExtensions
@@ -25,9 +17,8 @@ public static class DependencyInjectionExtensions
     {
         public IServiceCollection AddHarnessCore()
         {
-            services.AddSingleton<IRewardService, MockRewardService>();
             services.AddSingleton<IClock, StepClock>();
-            services.AddSingleton<IEmbeddingService, DeterministicEmbeddingService>();
+            services.AddSingleton<IEmbeddingService, EmbeddingService>();
             services.AddSingleton<RulesLoader>();
             services.AddSingleton<DeclarativeMemoryService>();
             services.AddSingleton<LlmClient>();
@@ -43,8 +34,8 @@ public static class DependencyInjectionExtensions
             services.AddSingleton<IModule, DeclarativeMemoryModule>();
             services.AddSingleton<IModule, IntentionModule>();
 
-            services.AddSingleton<IProceduralMemory, ProceduralMemory>();
             services.AddSingleton<INeuroCore, NeuroCore.NeuroCore>();
+            services.AddSingleton<IUtilitySelector, UtilitySelector>();
             services.AddSingleton<HarnessCore>();
 
             return services;

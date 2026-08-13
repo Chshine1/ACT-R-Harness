@@ -1,6 +1,6 @@
 using JetBrains.Annotations;
 
-namespace Harness.Core.Configuration;
+namespace Harness.Shared.Configuration;
 
 [UsedImplicitly(ImplicitUseKindFlags.Assign, ImplicitUseTargetFlags.Members)]
 public class UtilityModelOptions
@@ -12,11 +12,11 @@ public class UtilityModelOptions
     public double VisualDecayAfterLeavingFocus { get; init; } = 0.05;
     public double GoalAccessibility { get; init; } = 0.98;
     public double DeclarativeTemperature { get; init; } = 0.5;
-    public double DeclarativeThreshold { get; init; } = 0.0;
+    public double DeclarativeThreshold { get; init; }
     public double UnrecordedBinding { get; init; } = 0.40;
     public double RecordedBinding { get; init; } = 0.98;
     public double LatencyDiscount { get; init; } = 0.95;
-    public double ProductionTemperature { get; init; } = 0.0;
+    public double UtilityTemperature { get; init; }
     public double PriorPrecision { get; init; } = 1.0;
     public double SemanticPrecision { get; init; } = 8.0;
     public double RetrievalPrecisionMin { get; init; } = 1.0;
@@ -29,5 +29,5 @@ public class UtilityModelOptions
     public double FlipCardsPerCardCost { get; init; } = 0.015;
     public double SwitchFocusCost { get; init; } = 0.12;
     public double SemanticInferenceCost { get; init; } = 0.10;
-    public int RandomSeed { get; init; } = 0;
+    public int RandomSeed { get; init; }
 }

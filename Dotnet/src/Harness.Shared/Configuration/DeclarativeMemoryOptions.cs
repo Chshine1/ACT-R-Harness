@@ -1,6 +1,6 @@
 using JetBrains.Annotations;
 
-namespace Harness.Core.Configuration;
+namespace Harness.Shared.Configuration;
 
 [UsedImplicitly(ImplicitUseKindFlags.Assign, ImplicitUseTargetFlags.Members)]
 public class DeclarativeMemoryOptions

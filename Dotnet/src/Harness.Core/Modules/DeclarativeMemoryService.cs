@@ -1,6 +1,6 @@
 using Harness.Abstractions.Actr;
 using Harness.Abstractions.Actr.Services;
-using Harness.Core.Configuration;
+using Harness.Shared.Configuration;
 using Harness.Shared.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

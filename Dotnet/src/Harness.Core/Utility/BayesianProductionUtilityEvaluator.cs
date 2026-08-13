@@ -1,7 +1,8 @@
 using System.Globalization;
 using Harness.Abstractions.Actr;
 using Harness.Abstractions.Modules;
-using Harness.Core.Configuration;
+using Harness.Shared.Configuration;
+using Harness.Shared.Utils;
 using Microsoft.Extensions.Options;
 
 namespace Harness.Core.Utility;
@@ -19,19 +20,18 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
         _random = new Random(_options.RandomSeed);
     }
 
-    public IReadOnlyList<ProductionUtilityResult> Evaluate(IDictionary<string, IEnumerable<BufferOperation>> candidates, int coginitiveRound)
+    public IReadOnlyList<double> Evaluate(IDictionary<string, IEnumerable<BufferOperation>> ruleOperations)
     {
-        var baseState = UtilityState.FromBuffers(_modules.ToArray().Select(m => m.GetBufferState()), _options, coginitiveRound);
+        var baseState = UtilityState.FromBuffers(_modules.ToArray().Select(m => m.GetBufferState()), _options);
         var baselineEntropy = ProspectiveEntropy(baseState);
 
-        return candidates
+        return ruleOperations
             .Select(candidate => EvaluateCandidate(candidate, baseState, baselineEntropy))
-            .OrderByDescending(result => result.TotalUtility)
-            .ThenBy(result => result.RuleId, StringComparer.Ordinal)
+            .OrderByDescending(result => result)
             .ToList();
     }
 
-    private ProductionUtilityResult EvaluateCandidate(
+    private double EvaluateCandidate(
         KeyValuePair<string,IEnumerable<BufferOperation>> candidate,
         UtilityState baseState,
         double baselineEntropy)
@@ -43,9 +43,7 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
         var operationCosts = operations.Select(OperationCost).ToArray();
         var totalCost = operationCosts.Sum();
 
-        return new ProductionUtilityResult(
-            candidate.Key,
-            jointGain - totalCost);
+        return jointGain - totalCost;
     }
 
     private double ExpectedEntropyAfter(
@@ -89,13 +87,7 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
             return state.PendingRequests.Sum(request => BinaryEntropy(0.5 * request.BindingProbability));
         }
 
-        var total = 0.0;
-        foreach (var cardGroup in groups)
-        {
-            var p = SemanticProbability(cardGroup, "P");
-            var q = SemanticProbability(cardGroup, "Q");
-            total += BinaryEntropy(ClampProbability(p * q));
-        }
+        var total = (from cardGroup in groups let p = SemanticProbability(cardGroup, "P") let q = SemanticProbability(cardGroup, "Q") select BinaryEntropy(ClampProbability(p * q))).Sum();
 
         total += projected.PendingRequests
             .Where(request => request.RemainingDelay <= _options.AnswerHorizon)
@@ -128,28 +120,22 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
         int sampleIndex)
     {
         var command = operation.Command;
-        var plainParams = ProtobufDataConverter.ToPlainObjectMap(operation.Params);
+        var plainParams = ProtobufUtils.ToPlainObjectMap(operation.Params);
 
         DecayVisualIfFocusMoves(state, command);
 
         if (IsGoalCommand(command))
         {
-            foreach (var evidence in state.Evidence)
+            foreach (var evidence in state.Evidence.Where(evidence => OperationMentionsEvidenceOrCard(plainParams, evidence) || IsInterpretiveRule(ruleId)))
             {
-                if (OperationMentionsEvidenceOrCard(plainParams, evidence) || IsInterpretiveRule(ruleId))
-                {
-                    evidence.ChannelAccessibility["intention"] = Math.Max(
-                        evidence.ChannelAccessibility.GetValueOrDefault("intention"),
-                        _options.GoalAccessibility);
-                }
+                evidence.ChannelAccessibility["intention"] = Math.Max(
+                    evidence.ChannelAccessibility.GetValueOrDefault("intention"),
+                    _options.GoalAccessibility);
             }
 
-            foreach (var pending in state.PendingRequests)
+            foreach (var pending in state.PendingRequests.Where(pending => OperationMentions(plainParams, pending.Target) || IsRequestRecordingRule(ruleId)))
             {
-                if (OperationMentions(plainParams, pending.Target) || IsRequestRecordingRule(ruleId))
-                {
-                    pending.BindingProbability = Math.Max(pending.BindingProbability, _options.RecordedBinding);
-                }
+                pending.BindingProbability = Math.Max(pending.BindingProbability, _options.RecordedBinding);
             }
 
             if (IsInterpretiveRule(ruleId))
@@ -164,14 +150,11 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
         }
         else if (IsMemoryCreateCommand(command))
         {
-            foreach (var evidence in state.Evidence)
+            foreach (var evidence in state.Evidence.Where(evidence => OperationMentionsEvidenceOrCard(plainParams, evidence) || IsConsolidationRule(ruleId)))
             {
-                if (OperationMentionsEvidenceOrCard(plainParams, evidence) || IsConsolidationRule(ruleId))
-                {
-                    evidence.ChannelAccessibility["declarative"] = Math.Max(
-                        evidence.ChannelAccessibility.GetValueOrDefault("declarative"),
-                        0.8);
-                }
+                evidence.ChannelAccessibility["declarative"] = Math.Max(
+                    evidence.ChannelAccessibility.GetValueOrDefault("declarative"),
+                    0.8);
             }
         }
         else if (command.Equals("flip_cards", StringComparison.OrdinalIgnoreCase))
@@ -355,7 +338,7 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
 
         if (command.Equals("flip_cards", StringComparison.OrdinalIgnoreCase))
         {
-            var count = Math.Max(1, EvidenceExtractor.ExtractCardIds(ProtobufDataConverter.ToPlainObjectMap(operation.Params)).Count());
+            var count = Math.Max(1, EvidenceExtractor.ExtractCardIds(ProtobufUtils.ToPlainObjectMap(operation.Params)).Count());
             return _options.FlipCardsInitiationCost + count * _options.FlipCardsPerCardCost;
         }
 
@@ -500,19 +483,16 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
 
     private sealed class UtilityState
     {
-        public required int Round { get; init; }
         public required List<EvidenceTrace> Evidence { get; init; }
         public required List<PendingRequest> PendingRequests { get; init; }
         public required List<MemoryTrace> MemoryChunks { get; init; }
 
         public static UtilityState FromBuffers(
             IEnumerable<BufferState> buffers,
-            UtilityModelOptions options,
-            int round)
+            UtilityModelOptions options)
         {
             var state = new UtilityState
             {
-                Round = round,
                 Evidence = [],
                 PendingRequests = [],
                 MemoryChunks = []
@@ -520,7 +500,7 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
 
             foreach (var buffer in buffers)
             {
-                var plain = ProtobufDataConverter.ToPlainObjectMap(buffer.Data);
+                var plain = ProtobufUtils.ToPlainObjectMap(buffer.Data);
                 var channel = buffer.ModuleId switch
                 {
                     "intention" => "intention",
@@ -548,7 +528,6 @@ public sealed class BayesianProductionUtilityEvaluator : IProductionUtilityEvalu
         {
             return new UtilityState
             {
-                Round = Round,
                 Evidence = Evidence.Select(item => item.Copy()).ToList(),
                 PendingRequests = PendingRequests.Select(item => item.Copy()).ToList(),
                 MemoryChunks = MemoryChunks.Select(item => item.Copy()).ToList()

@@ -1,5 +1,6 @@
 using Harness.Abstractions.Actr;
-using Harness.Core.Configuration;
+using Harness.Shared.Configuration;
+using Harness.Shared.Utils;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -8,8 +9,7 @@ namespace Harness.Core.Rules;
 public sealed record LoadedRule(
     string Id,
     ProceduralCondition Condition,
-    NeuroAction Action,
-    double Utility);
+    NeuroAction Action);
 
 public class RulesLoader(
     IOptions<ProceduralMemoryOptions> options,
@@ -40,7 +40,7 @@ public class RulesLoader(
             var condition = new ProceduralCondition
             {
                 RuleId = ruleId,
-                Condition = ProtobufStructConverter.ToStruct(OptionalMap(rawRule, "condition"))
+                Condition = ProtobufUtils.ToStruct(OptionalMap(rawRule, "condition"))
             };
 
             var action = new NeuroAction
@@ -59,7 +59,7 @@ public class RulesLoader(
                 {
                     TargetModuleId = RequireString(commandDefinition, "target_module_id"),
                     Command = RequireString(commandDefinition, "command"),
-                    Params = ProtobufStructConverter.ToStruct(OptionalMap(commandDefinition, "params"))
+                    Params = ProtobufUtils.ToStruct(OptionalMap(commandDefinition, "params"))
                 };
             }
 
@@ -67,15 +67,14 @@ public class RulesLoader(
             {
                 if (semanticsEntry.Value is Dictionary<string, object?> semanticsDefinition)
                 {
-                    action.Semantics[semanticsEntry.Key] = ProtobufStructConverter.ToStruct(semanticsDefinition);
+                    action.Semantics[semanticsEntry.Key] = ProtobufUtils.ToStruct(semanticsDefinition);
                 }
             }
 
             loadedRules[ruleId] = new LoadedRule(
                 ruleId,
                 condition,
-                action,
-                rawRule.TryGetValue("utility", out var utilityValue) ? Convert.ToDouble(utilityValue) : _options.DefaultUtility);
+                action);
         }
 
         logger.LogInformation("Loaded {RuleCount} rules from {Path}.", loadedRules.Count, path);

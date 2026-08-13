@@ -1,12 +1,12 @@
-using Google.Protobuf.WellKnownTypes;
 using System.Collections;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Google.Protobuf.WellKnownTypes;
 
-namespace Harness.Core;
+namespace Harness.Shared.Utils;
 
-public static class ProtobufStructConverter
+public static class ProtobufUtils
 {
     public static Struct ToStruct(IReadOnlyDictionary<string, object?> data)
     {
@@ -17,6 +17,11 @@ public static class ProtobufStructConverter
         }
 
         return result;
+    }
+
+    public static Dictionary<string, object?> ToPlainObjectMap(Struct data)
+    {
+        return data.Fields.ToDictionary(field => field.Key, field => ToPlainObject(field.Value));
     }
 
     private static Value ToValue(object? value)
@@ -35,9 +40,23 @@ public static class ProtobufStructConverter
             IDictionary<string, object?> map => Value.ForStruct(
                 ToStruct(new Dictionary<string, object?>(map, StringComparer.Ordinal))),
             IDictionary<string, string> stringMap => Value.ForStruct(ToStruct(
-                stringMap.ToDictionary(pair => pair.Key, pair => (object?)pair.Value, StringComparer.Ordinal))),
+                stringMap.ToDictionary(pair => pair.Key, object? (pair) => pair.Value, StringComparer.Ordinal))),
             IEnumerable sequence => Value.ForList((from object? item in sequence select ToValue(item)).ToArray()),
             _ => Value.ForString(value.ToString() ?? string.Empty)
+        };
+    }
+
+    private static object? ToPlainObject(Value value)
+    {
+        return value.KindCase switch
+        {
+            Value.KindOneofCase.NullValue => null,
+            Value.KindOneofCase.NumberValue => value.NumberValue,
+            Value.KindOneofCase.StringValue => value.StringValue,
+            Value.KindOneofCase.BoolValue => value.BoolValue,
+            Value.KindOneofCase.StructValue => ToPlainObjectMap(value.StructValue),
+            Value.KindOneofCase.ListValue => value.ListValue.Values.Select(ToPlainObject).ToList(),
+            _ => null
         };
     }
 
@@ -57,7 +76,8 @@ public static class ProtobufStructConverter
         return element.ValueKind switch
         {
             JsonValueKind.Object => element.EnumerateObject()
-                .ToDictionary(property => property.Name, property => JsonElementToPlainObject(property.Value), StringComparer.Ordinal),
+                .ToDictionary(property => property.Name, property => JsonElementToPlainObject(property.Value),
+                    StringComparer.Ordinal),
             JsonValueKind.Array => element.EnumerateArray().Select(JsonElementToPlainObject).ToList(),
             JsonValueKind.String => element.GetString(),
             JsonValueKind.Number => element.GetDouble(),

@@ -2,7 +2,7 @@
 using Harness.Abstractions;
 using Harness.Abstractions.Actr;
 using Harness.Abstractions.Modules;
-using Harness.Core.Configuration;
+using Harness.Shared.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Harness.Core.Modules;

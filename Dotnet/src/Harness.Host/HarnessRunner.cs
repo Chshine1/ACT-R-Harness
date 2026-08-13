@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Harness.Abstractions;
-using Harness.Abstractions.Reward;
 using Harness.Core;
 using Harness.Host.Options;
 using Harness.Shared.Observability;
@@ -15,7 +14,6 @@ public class HarnessRunner(
     HarnessCore core,
     IClock clock,
     IEnumerable<ITrainingLifecycle> trainingLifecycles,
-    IRewardService rewardService,
     IHostApplicationLifetime applicationLifetime,
     IOptions<HarnessOptions> options,
     ILogger<HarnessRunner> logger)
@@ -73,7 +71,6 @@ public class HarnessRunner(
                 }));
         }
 
-        await rewardService.ComputeRewardAsync(ct);
         await clock.TickAsync(new StepState(Reward: 0, Training: true), ct);
         await Task.Delay(10, ct);
     }

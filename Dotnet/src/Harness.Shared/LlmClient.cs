@@ -2,14 +2,14 @@ using System.ClientModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Harness.Core.Configuration;
+using Harness.Shared.Configuration;
 using Harness.Shared.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenAI;
 using OpenAI.Chat;
 
-namespace Harness.Core;
+namespace Harness.Shared;
 
 public class LlmClient : IProvideLogger
 {

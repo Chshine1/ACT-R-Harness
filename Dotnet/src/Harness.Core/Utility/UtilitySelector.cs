@@ -1,34 +1,34 @@
-﻿using Harness.Core.Configuration;
+﻿using Harness.Shared.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Harness.Core.Utility;
 
 public class UtilitySelector(IOptions<UtilityModelOptions> utilityOptions) : IUtilitySelector
 {
-    private readonly UtilityModelOptions _utilityOptions =  utilityOptions.Value;
+    private readonly UtilityModelOptions _utilityOptions = utilityOptions.Value;
     private readonly Random _random = new();
 
-    public ProductionUtilityResult SelectByUtility(IReadOnlyList<ProductionUtilityResult> utilities)
+    public string SelectRuleByUtility(IDictionary<string, double> utilities)
     {
         if (utilities.Count == 0)
         {
             throw new InvalidOperationException("No utility results were produced for applicable rules.");
         }
 
-        if (_utilityOptions.ProductionTemperature <= 0)
+        if (_utilityOptions.UtilityTemperature <= 0)
         {
             return utilities
-                .OrderByDescending(item => item.TotalUtility)
-                .ThenBy(item => item.RuleId, StringComparer.Ordinal)
-                .First();
+                .OrderByDescending(item => item.Value)
+                .First()
+                .Key;
         }
 
-        var maxUtility = utilities.Max(item => item.TotalUtility);
+        var maxUtility = utilities.Max(item => item.Value);
         var weighted = utilities
             .Select(item => new
             {
                 Result = item,
-                Weight = Math.Exp((item.TotalUtility - maxUtility) / utilityOptions.Value.ProductionTemperature)
+                Weight = Math.Exp((item.Value - maxUtility) / _utilityOptions.UtilityTemperature)
             })
             .ToList();
         var total = weighted.Sum(item => item.Weight);
@@ -40,10 +40,10 @@ public class UtilitySelector(IOptions<UtilityModelOptions> utilityOptions) : IUt
             cumulative += item.Weight;
             if (sample <= cumulative)
             {
-                return item.Result;
+                return item.Result.Key;
             }
         }
 
-        return weighted[^1].Result;
+        return weighted[^1].Result.Key;
     }
 }
